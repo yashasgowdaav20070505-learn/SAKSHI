@@ -24,13 +24,21 @@
 
 ## ⚡ Quick Start
 
+### Option A — One-Command Docker Deployment (Zero Config)
+Runs immediately on port `3000` with **no `.env` file or API key required** (falls back automatically to the built-in local deterministic demo parser):
+```bash
+docker compose up --build
+```
+Open **[http://localhost:3000](http://localhost:3000)**.
+
+### Option B — Local Node.js Development
 1. **Install dependencies**
    ```bash
-   npm install
+   npm install --legacy-peer-deps
    ```
-2. **Configure environment** (copy `.env.example` to `.env`)
+2. **Optional:** Copy `.env.example` to `.env` and add `VITE_GEMINI_API_KEY` if you want live cloud Gemini voice & multimodal audio extraction:
    ```env
-   GEMINI_API_KEY="your_gemini_api_key"
+   VITE_GEMINI_API_KEY="your_gemini_api_key_here"
    ```
 3. **Run the app** (starts Express + Vite on port `3000`)
    ```bash
@@ -42,6 +50,7 @@
 
 | Command | Description |
 | :--- | :--- |
+| `docker compose up --build` | One-command containerized deployment on port `3000` |
 | `npm run dev` | Start development server (`tsx server.ts`) |
 | `npm run build` | Build production bundle (`vite build`) |
 | `npm run start` | Run production server (`node server.ts`) |

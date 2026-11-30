@@ -12,6 +12,7 @@ import type {
 import { blobToBase64 } from '../services/api';
 import { stopBrowserSpeech } from '../services/speech';
 import { ledgerRepository } from '../services/storage';
+import { LOCAL_DEMO_MODE_BANNER, useLocalDemoMode } from '../services/localDemoParser';
 import {
   createDualCaptureSession,
   flatLiveResponseToResolution,
@@ -190,6 +191,7 @@ export const FloatingVoiceAssistant: React.FC<FloatingVoiceAssistantProps> = ({
   onCommandResolved,
 }) => {
   const copy = LIVE_COPY[language] || LIVE_COPY.en;
+  const { isLocalDemoMode } = useLocalDemoMode();
 
   const [assistantState, setAssistantState] = useState<LiveAssistantState>('idle');
   const [caption, setCaption] = useState('');
@@ -395,6 +397,7 @@ export const FloatingVoiceAssistant: React.FC<FloatingVoiceAssistantProps> = ({
           audioBlob: turn.kind === 'audio' ? turn.audioBlob : undefined,
           mimeType: turn.kind === 'audio' ? turn.mimeType : undefined,
           transcript: turn.kind === 'text' ? textTrimmed : undefined,
+          interimTranscript: turn.kind === 'audio' ? turn.interimTranscript : undefined,
           language: languageRef.current,
           currentRoute: screenToRoute(activeScreenRef.current),
           db: currentDb,
@@ -622,6 +625,15 @@ export const FloatingVoiceAssistant: React.FC<FloatingVoiceAssistantProps> = ({
               assistantState === 'thinking' ? 'voice-shimmer-track' : ''
             }`}
           >
+            {isLocalDemoMode && (
+              <div
+                role="status"
+                className="relative z-10 flex items-center gap-1.5 border-b border-[#E8D2B5]/20 bg-white/10 backdrop-blur-md px-3.5 py-1.5 text-[10px] font-semibold text-[#FAF2E6]/90"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-[#E8D2B5] shrink-0" />
+                <span className="truncate">{LOCAL_DEMO_MODE_BANNER}</span>
+              </div>
+            )}
             <div className="relative z-10 flex items-center gap-3 px-3.5 py-2.5">
               {/* Left Animated Live State Indicator (Tap to Barge-In / Finish Utterance) */}
               <button

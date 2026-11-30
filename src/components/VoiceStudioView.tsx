@@ -23,6 +23,7 @@ import type {
 import type { TranslationDictionary } from '../i18n/translations';
 import { QUICK_SAMPLE_TRANSCRIPTS } from '../services/seedData';
 import { blobToBase64, extractVoiceEventDraft } from '../services/api';
+import { LOCAL_DEMO_MODE_BANNER, useLocalDemoMode } from '../services/localDemoParser';
 import { findFuzzyEmployerMatch, findFuzzyWorksiteMatch } from '../services/fuzzyMatch';
 import { buildAssistantLedgerSnapshot } from '../services/reconciliation';
 
@@ -61,6 +62,7 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
   onSyncAllOfflineDrafts,
   onSyncSingleOfflineDraft,
 }) => {
+  const { isLocalDemoMode } = useLocalDemoMode();
   const [isRecording, setIsRecording] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
@@ -367,6 +369,16 @@ export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({
             {t.voice.subtitle}
           </p>
         </div>
+
+        {isLocalDemoMode && (
+          <div
+            role="status"
+            className="relative z-10 mt-4 inline-flex items-center gap-2 rounded-full border border-[var(--glass-border)] bg-white/45 dark:bg-white/10 backdrop-blur-md px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] shadow-sm"
+          >
+            <span className="h-2 w-2 rounded-full bg-[#B45309] dark:bg-[#FBBF24] shrink-0" />
+            <span>{LOCAL_DEMO_MODE_BANNER}</span>
+          </div>
+        )}
 
         {/* Live Microphone Stage */}
         <div className="relative z-10 mt-6 rounded-[18px] bg-[#590907] p-5 md:p-8 text-[#E8D2B5] border border-[#E8D2B5]/25 shadow-xl">

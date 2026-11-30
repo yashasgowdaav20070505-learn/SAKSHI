@@ -14,6 +14,7 @@ import type { GlobalReconciliation, LanguageCode, LedgerDatabase } from '../type
 import type { TranslationDictionary } from '../i18n/translations';
 import { buildAssistantLedgerSnapshot } from '../services/reconciliation';
 import { askMemoryAssistant, blobToBase64, synthesizeSpeech } from '../services/api';
+import { LOCAL_DEMO_MODE_BANNER, useLocalDemoMode } from '../services/localDemoParser';
 import {
   findVoiceForLanguage,
   LANG_BCP47,
@@ -58,6 +59,7 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const { isLocalDemoMode } = useLocalDemoMode();
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -338,6 +340,16 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           {t.assistant.title}
         </h1>
         <p className="mt-1.5 text-sm text-[var(--ink-secondary)]">{t.assistant.subtitle}</p>
+
+        {isLocalDemoMode && (
+          <div
+            role="status"
+            className="mt-3 inline-flex items-center gap-2 rounded-full border border-[var(--glass-border)] bg-white/45 dark:bg-white/10 backdrop-blur-md px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] shadow-sm"
+          >
+            <span className="h-2 w-2 rounded-full bg-[#B45309] dark:bg-[#FBBF24] shrink-0" />
+            <span>{LOCAL_DEMO_MODE_BANNER}</span>
+          </div>
+        )}
 
         {/* Quick Question Buttons */}
         <div className="mt-4 flex flex-wrap gap-2">

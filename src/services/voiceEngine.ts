@@ -11,6 +11,12 @@ import type {
   VoiceIntentMemoryItem,
 } from '../types/ledger';
 import { blobToBase64 } from './api';
+import {
+  ensureAiAvailabilityChecked,
+  isLocalDemoModeActive,
+  markLocalDemoMode,
+  parseLocalDemoLiveTurn,
+} from './localDemoParser';
 import { findVoiceForLanguage, LANG_BCP47, sanitizeTextForSpeech } from './speech';
 import { ledgerRepository } from './storage';
 
@@ -365,6 +371,7 @@ export type FlatTargetRoute =
   | '/missing-links'
   | '/graph'
   | '/wages'
+  | '/assistant'
   | '/reports'
   | '/profile'
   | 'NONE';
@@ -536,8 +543,8 @@ export function createDualCaptureSession(
       cleanText.length > 0 &&
       (capturedConfidence === null || capturedConfidence >= 0.58);
 
-    // Fast path for clean English STT transcript
-    if (hasCleanEnglishText) {
+    // Fast path for clean English STT transcript OR local demo mode with STT transcript
+    if (hasCleanEnglishText || (isLocalDemoModeActive() && cleanText.length > 0)) {
       cleanupMedia();
       callbacks.onCaptured({ kind: 'text', transcript: cleanText });
       return;
@@ -783,6 +790,7 @@ export async function sendLiveVoiceTurn(params: {
   audioBlob?: Blob;
   mimeType?: string;
   transcript?: string;
+  interimTranscript?: string;
   language: LanguageCode;
   currentRoute: string;
   db: LedgerDatabase;
@@ -790,16 +798,29 @@ export async function sendLiveVoiceTurn(params: {
   conversationHistory: Array<{ role: 'user' | 'assistant'; text: string }>;
   voiceIntentMemory: VoiceIntentMemoryItem[];
 }): Promise<FlatLiveVoiceResponse> {
-  let audioBase64: string | undefined;
-  if (params.audioBlob) {
-    audioBase64 = await blobToBase64(params.audioBlob);
-  }
-
   const workerContext = serializeWorkerVoiceContext(
     params.db,
     params.reconciliation,
     params.language
   );
+  const existingEmployers = params.db.employers.map((e) => e.name);
+  const localTranscript = (params.transcript || params.interimTranscript || '').trim();
+
+  const aiAvailable = await ensureAiAvailabilityChecked();
+  if (!aiAvailable) {
+    return parseLocalDemoLiveTurn({
+      transcript: localTranscript,
+      language: params.language,
+      workerContext,
+      existingEmployers,
+    });
+  }
+
+  let audioBase64: string | undefined;
+  if (params.audioBlob) {
+    audioBase64 = await blobToBase64(params.audioBlob);
+  }
+
   const systemInstruction = buildGeminiVoiceSystemInstruction({
     language: params.language,
     currentRoute: params.currentRoute,
@@ -825,18 +846,30 @@ export async function sendLiveVoiceTurn(params: {
         todayDate: '2026-11-28',
         systemInstruction,
         workerContext,
-        existingEmployers: params.db.employers.map((e) => e.name),
+        existingEmployers,
         existingWorksites: params.db.worksites.map((w) => w.name),
         conversationHistory: params.conversationHistory.slice(-4),
         voiceIntentMemory: params.voiceIntentMemory.slice(0, 5),
       }),
     });
 
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) {
-      throw new Error((data as { error?: string }).error || `Voice error (${resp.status})`);
+    const data = (await resp.json().catch(() => ({}))) as {
+      error?: string;
+      demoMode?: boolean;
+    };
+    if (resp.status === 503 && (data.demoMode || data.error === 'GEMINI_API_KEY_MISSING')) {
+      markLocalDemoMode();
+      return parseLocalDemoLiveTurn({
+        transcript: localTranscript,
+        language: params.language,
+        workerContext,
+        existingEmployers,
+      });
     }
-    return data as FlatLiveVoiceResponse;
+    if (!resp.ok) {
+      throw new Error(data.error || `Voice error (${resp.status})`);
+    }
+    return data as unknown as FlatLiveVoiceResponse;
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
       throw new Error('VOICE_TIMEOUT');

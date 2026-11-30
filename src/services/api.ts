@@ -8,6 +8,12 @@ import type {
   VoiceIntent,
   VoiceIntentMemoryItem,
 } from '../types/ledger';
+import {
+  answerLocalDemoQuestion,
+  ensureAiAvailabilityChecked,
+  markLocalDemoMode,
+  parseLocalDemoVoiceExtraction,
+} from './localDemoParser';
 
 const REFERENCE_CURRENT_DATE = '2026-11-28';
 
@@ -156,6 +162,16 @@ export async function extractVoiceEventDraft(params: {
   ledgerSummary?: Record<string, unknown>;
   conversationHistory?: Array<{ role: 'user' | 'assistant'; text: string }>;
 }): Promise<{ raw: VoiceExtractionResponse; draft: ExtractedEventDraft }> {
+  const aiAvailable = await ensureAiAvailabilityChecked();
+  if (!aiAvailable) {
+    return parseLocalDemoVoiceExtraction({
+      transcript: params.transcript,
+      language: params.language,
+      existingEmployers: params.existingEmployers,
+      ledgerSummary: params.ledgerSummary,
+    });
+  }
+
   const resp = await fetch('/api/voice/transcribe-and-extract', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -166,7 +182,16 @@ export async function extractVoiceEventDraft(params: {
     }),
   });
 
-  const data = await resp.json();
+  const data = await resp.json().catch(() => ({}));
+  if (resp.status === 503 && (data.demoMode || data.error === 'GEMINI_API_KEY_MISSING')) {
+    markLocalDemoMode();
+    return parseLocalDemoVoiceExtraction({
+      transcript: params.transcript,
+      language: params.language,
+      existingEmployers: params.existingEmployers,
+      ledgerSummary: params.ledgerSummary,
+    });
+  }
   if (!resp.ok) {
     throw new Error(data.error || 'Could not extract voice note.');
   }
@@ -189,6 +214,16 @@ export async function navigateAndExtractVoiceCommand(params: {
   conversationHistory?: Array<{ role: 'user' | 'assistant'; text: string }>;
   voiceIntentMemory?: VoiceIntentMemoryItem[];
 }): Promise<{ raw: VoiceExtractionResponse; draft: ExtractedEventDraft }> {
+  const aiAvailable = await ensureAiAvailabilityChecked();
+  if (!aiAvailable) {
+    return parseLocalDemoVoiceExtraction({
+      transcript: params.transcript,
+      language: params.language,
+      existingEmployers: params.existingEmployers,
+      ledgerSummary: params.ledgerSummary,
+    });
+  }
+
   const resp = await fetch('/api/voice/navigate-and-extract', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -198,7 +233,16 @@ export async function navigateAndExtractVoiceCommand(params: {
     }),
   });
 
-  const data = await resp.json();
+  const data = await resp.json().catch(() => ({}));
+  if (resp.status === 503 && (data.demoMode || data.error === 'GEMINI_API_KEY_MISSING')) {
+    markLocalDemoMode();
+    return parseLocalDemoVoiceExtraction({
+      transcript: params.transcript,
+      language: params.language,
+      existingEmployers: params.existingEmployers,
+      ledgerSummary: params.ledgerSummary,
+    });
+  }
   if (!resp.ok) {
     throw new Error(data.error || 'Could not understand voice command.');
   }
@@ -216,13 +260,30 @@ export async function askMemoryAssistant(params: {
   ledgerSummary: Record<string, unknown>;
   history: Array<{ role: 'user' | 'assistant'; text: string }>;
 }): Promise<{ question: string; answer: string }> {
+  const aiAvailable = await ensureAiAvailabilityChecked();
+  if (!aiAvailable) {
+    return answerLocalDemoQuestion({
+      question: params.question,
+      language: params.language,
+      ledgerSummary: params.ledgerSummary,
+    });
+  }
+
   const resp = await fetch('/api/assistant/query', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),
   });
 
-  const data = await resp.json();
+  const data = await resp.json().catch(() => ({}));
+  if (resp.status === 503 && (data.demoMode || data.error === 'GEMINI_API_KEY_MISSING')) {
+    markLocalDemoMode();
+    return answerLocalDemoQuestion({
+      question: params.question,
+      language: params.language,
+      ledgerSummary: params.ledgerSummary,
+    });
+  }
   if (!resp.ok) {
     throw new Error(data.error || 'Memory assistant could not answer right now.');
   }
@@ -234,13 +295,22 @@ export async function synthesizeSpeech(
   text: string,
   language: LanguageCode
 ): Promise<{ audioBase64: string; mimeType: string }> {
+  const aiAvailable = await ensureAiAvailabilityChecked();
+  if (!aiAvailable) {
+    throw new Error('Browser speech synthesis unavailable and cloud TTS is disabled in local demo mode.');
+  }
+
   const resp = await fetch('/api/voice/tts', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text, language }),
   });
 
-  const data = await resp.json();
+  const data = await resp.json().catch(() => ({}));
+  if (resp.status === 503 && (data.demoMode || data.error === 'GEMINI_API_KEY_MISSING')) {
+    markLocalDemoMode();
+    throw new Error('Browser speech synthesis unavailable and cloud TTS is disabled in local demo mode.');
+  }
   if (!resp.ok) {
     throw new Error(data.error || 'Could not play speech right now.');
   }

@@ -12,10 +12,22 @@ const PORT = Number(process.env.PORT || 3000);
 
 app.use(express.json({ limit: '15mb' }));
 
-function getGeminiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
+function getServerGeminiApiKey(): string {
+  const raw = (process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY || '').trim();
+  if (
+    !raw ||
+    raw === 'your_gemini_api_key_here' ||
+    raw === 'MY_GEMINI_API_KEY'
+  ) {
+    return '';
+  }
+  return raw;
+}
+
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = getServerGeminiApiKey();
   if (!apiKey) {
-    throw new Error('GEMINI_API_KEY is not configured on the server.');
+    return null;
   }
   return new GoogleGenAI({
     apiKey,
@@ -29,10 +41,10 @@ function getGeminiClient(): GoogleGenAI {
 
 function getFriendlyApiError(err: unknown): { status: number; message: string } {
   const raw = err instanceof Error ? err.message : String(err);
-  if (raw.includes('GEMINI_API_KEY is not configured')) {
+  if (raw.includes('GEMINI_API_KEY is not configured') || raw.includes('GEMINI_API_KEY_MISSING')) {
     return {
-      status: 500,
-      message: 'Server Gemini API key is not configured. Check Settings > Secrets.',
+      status: 503,
+      message: 'API key not set — running in local demo mode.',
     };
   }
   if (raw.includes('API_KEY_INVALID') || raw.includes('PERMISSION_DENIED') || raw.includes('403')) {
@@ -105,9 +117,15 @@ async function generateWithRetry(
   throw lastErr;
 }
 
-// Health check
+// Health check (also reports whether a server Gemini API key is configured)
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, service: 'sakshi-ledger-api' });
+  const aiConfigured = Boolean(getServerGeminiApiKey());
+  res.json({
+    ok: true,
+    service: 'sakshi-ledger-api',
+    aiConfigured,
+    demoMode: !aiConfigured,
+  });
 });
 
 const LANGUAGE_LABELS: Record<string, string> = {
@@ -231,6 +249,15 @@ async function runMultilingualAudioExtraction(
   }
 
   const ai = getGeminiClient();
+  if (!ai) {
+    return {
+      status: 503 as const,
+      payload: {
+        error: 'GEMINI_API_KEY_MISSING',
+        demoMode: true,
+      },
+    };
+  }
   const referenceDate = todayDate || '2026-11-28';
   const yesterdayDate = shiftIsoDate(referenceDate, -1);
   const tomorrowDate = shiftIsoDate(referenceDate, 1);
@@ -552,6 +579,10 @@ app.post('/api/voice/live-turn', async (req, res) => {
     }
 
     const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({ error: 'GEMINI_API_KEY_MISSING', demoMode: true });
+      return;
+    }
     const referenceDate = todayDate || '2026-11-28';
     const yesterdayDate = shiftIsoDate(referenceDate, -1);
     const tomorrowDate = shiftIsoDate(referenceDate, 1);
@@ -625,6 +656,7 @@ ${contextPayload ? `WORKER_CONTEXT:${contextPayload}\n` : ''}${fewShotMemory ? `
                 '/missing-links',
                 '/graph',
                 '/wages',
+                '/assistant',
                 '/reports',
                 '/profile',
                 'NONE',
@@ -721,6 +753,10 @@ app.post('/api/assistant/query', async (req, res) => {
     }
 
     const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({ error: 'GEMINI_API_KEY_MISSING', demoMode: true });
+      return;
+    }
     const langName = LANGUAGE_LABELS[language] || 'English';
     const noInfoPhrase = NO_INFO_PHRASES[language] || NO_INFO_PHRASES.en;
 
@@ -839,6 +875,10 @@ app.post('/api/voice/tts', async (req, res) => {
     }
 
     const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({ error: 'GEMINI_API_KEY_MISSING', demoMode: true });
+      return;
+    }
     const langStyleName = LANGUAGE_LABELS[language] || 'Indian English';
     const style = `Warm, clear, steady ${langStyleName} voice speaking respectfully to a worker`;
 
@@ -947,7 +987,10 @@ export class ErrorOverlay extends HTMLElement {}
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`SAKSHI server running on http://0.0.0.0:${PORT}`);
+    const modeLabel = getServerGeminiApiKey()
+      ? 'Live Gemini AI enabled'
+      : 'API key not set — running in local demo mode';
+    console.log(`SAKSHI server running on http://0.0.0.0:${PORT} (${modeLabel})`);
   });
 }
 
