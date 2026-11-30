@@ -1,0 +1,10 @@
+{
+  "name": "SAKSHI — The Invisible Work Ledger",
+  "description": "Multilingual, voice-first worker memory and wage intelligence ledger (PWA) for India's informal workforce.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
